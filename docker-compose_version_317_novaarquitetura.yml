@@ -1,0 +1,151 @@
+services:
+  postgres:
+    image: postgres:13
+    container_name: airflow-postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    restart: always
+
+  redis:
+    image: redis:7
+    container_name: airflow-redis
+    restart: always
+
+  airflow-init:
+    image: apache/airflow:3.1.7-python3.10
+    container_name: airflow-init
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+      AIRFLOW__CORE__FERNET_KEY: ""
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      PYTHONPATH: /opt/airflow:/opt/airflow/include:/opt/airflow/plugins
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./plugins:/opt/airflow/plugins
+      - ./include:/opt/airflow/include
+      - ./logs:/opt/airflow/logs
+    entrypoint: >
+      bash -c "
+      airflow db migrate &&
+      airflow users create
+        --username admin
+        --password admin
+        --firstname Airflow
+        --lastname Admin
+        --role Admin
+        --email admin@example.com
+      "
+    restart: on-failure
+
+  airflow-api-server:
+    image: apache/airflow:3.1.7-python3.10
+    container_name: airflow-api-server
+    depends_on:
+      - postgres
+      - redis
+      - airflow-init
+    ports:
+      - "8080:8080"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+      PYTHONPATH: /opt/airflow:/opt/airflow/include:/opt/airflow/plugins
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./plugins:/opt/airflow/plugins
+      - ./include:/opt/airflow/include
+      - ./logs:/opt/airflow/logs
+    command: api-server
+    restart: always
+
+  airflow-scheduler:
+    image: apache/airflow:3.1.7-python3.10
+    container_name: airflow-scheduler
+    depends_on:
+      - airflow-api-server
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+      PYTHONPATH: /opt/airflow:/opt/airflow/include:/opt/airflow/plugins
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./plugins:/opt/airflow/plugins
+      - ./include:/opt/airflow/include
+      - ./logs:/opt/airflow/logs
+    command: scheduler
+    restart: always
+
+  airflow-worker:
+    image: apache/airflow:3.1.7-python3.10
+    container_name: airflow-worker
+    depends_on:
+      - airflow-api-server
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+      PYTHONPATH: /opt/airflow:/opt/airflow/include:/opt/airflow/plugins
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./plugins:/opt/airflow/plugins
+      - ./include:/opt/airflow/include
+      - ./logs:/opt/airflow/logs
+    command: celery worker
+    restart: always
+
+  airflow-dag-processor:
+    image: apache/airflow:3.1.7-python3.10
+    container_name: airflow-dag-processor
+    depends_on:
+      - airflow-api-server
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+      PYTHONPATH: /opt/airflow:/opt/airflow/include:/opt/airflow/plugins
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./plugins:/opt/airflow/plugins
+      - ./include:/opt/airflow/include
+      - ./logs:/opt/airflow/logs
+    command: dag-processor
+    restart: always
+
+  airflow-triggerer:
+    image: apache/airflow:3.1.7-python3.10
+    container_name: airflow-triggerer
+    depends_on:
+      - airflow-api-server
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+      PYTHONPATH: /opt/airflow:/opt/airflow/include:/opt/airflow/plugins
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./plugins:/opt/airflow/plugins
+      - ./include:/opt/airflow/include
+      - ./logs:/opt/airflow/logs
+    command: triggerer
+    restart: always
+
+volumes:
+  postgres-db-volume:

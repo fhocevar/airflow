@@ -1,0 +1,254 @@
+# ✅ Checklist de Upgrade – Apache Airflow 2.7 → 3.x
+
+## 1️⃣ Planejamento e Pré-Requisitos
+
+### 🔹 Versão alvo
+
+* ✅ Airflow **3.1.x** (última stable)
+* ✅ Python **3.9 / 3.10 / 3.11** (recomendado: **3.10**)
+
+### 🔹 Infraestrutura
+
+* Postgres ≥ 12 (13 OK)
+* Redis (se CeleryExecutor)
+* Docker ≥ 20.x
+* Docker Compose v2
+
+### 🔹 Backup obrigatório
+
+* ⬜ Backup do banco do Airflow (Postgres)
+* ⬜ Backup de:
+
+  * `dags/`
+  * `plugins/`
+  * `include/`
+  * `logs/` (se auditoria)
+
+---
+
+## 2️⃣ Mudanças Arquiteturais Importantes (Airflow 3.x)
+
+### ⚠️ Mudanças estruturais
+
+* ❌ **webserver foi removido**
+* ✅ Substituído por **api-server**
+* ✅ Novo componente obrigatório: **dag-processor**
+* Scheduler **não faz mais parsing de DAGs**
+
+### Componentes no 3.x
+
+| Componente      | Status      |
+| --------------- | ----------- |
+| api-server      | obrigatório |
+| scheduler       | obrigatório |
+| dag-processor   | obrigatório |
+| triggerer       | obrigatório |
+| worker (Celery) | opcional    |
+| webserver       | ❌ removido  |
+
+---
+
+## 3️⃣ Docker / Compose
+
+### ⬜ Atualizar imagens
+
+```yaml
+image: apache/airflow:3.1.x-python3.10
+```
+
+### ⬜ Substituir:
+
+* `webserver` → `api-server`
+* adicionar:
+
+  * `dag-processor`
+  * `triggerer`
+
+### ⬜ Atualizar init
+
+* `airflow db init` → **`airflow db migrate`**
+
+---
+
+## 4️⃣ Banco de Dados
+
+### ⬜ Migrar schema
+
+```bash
+airflow db migrate
+```
+
+### ⬜ Validar:
+
+```bash
+airflow db check
+```
+
+### ⬜ Conferir conexão
+
+```bash
+airflow config get-value database sql_alchemy_conn
+```
+
+---
+
+## 5️⃣ DAGs – Pontos de Atenção
+
+### 🔹 Imports
+
+* ⬜ Atualizar imports antigos, se houver:
+
+```python
+# OK
+from airflow.operators.python import PythonOperator
+from airflow.sensors.base import BaseSensorOperator
+```
+
+### 🔹 DAG parsing
+
+* ⬜ DAGs **não podem executar lógica pesada no topo**
+* ⬜ Toda lógica deve ficar dentro de tasks
+
+### 🔹 dag_run.conf
+
+* ⬜ Sempre tratar com fallback:
+
+```python
+conf = dag_run.conf or {}
+```
+
+---
+
+## 6️⃣ Plugins (CRÍTICO)
+
+### ⬜ Verificar compatibilidade
+
+* Plugins **não versionados** podem quebrar
+* Evitar imports dinâmicos no topo
+
+### ⬜ Conferir BaseOperator
+
+```python
+from airflow.models import BaseOperator
+```
+
+### ⬜ Conferir sensores customizados
+
+* Nada de typing avançado incompatível
+
+  * ❌ `list[str]` se Python < 3.9
+  * ✅ `List[str]` (`from typing import List`)
+
+---
+
+## 7️⃣ Variables, Connections e Secrets
+
+### ⬜ Validar Variables
+
+```bash
+airflow variables list
+```
+
+### ⬜ Validar Connections
+
+```bash
+airflow connections list
+```
+
+### ⬜ (Opcional) Migrar secrets para:
+
+* Azure Key Vault
+* HashiCorp Vault
+* AWS Secrets Manager
+
+---
+
+## 8️⃣ Autenticação e API
+
+### ⬜ Validar RBAC
+
+* Usuários
+* Roles
+* Permissões
+
+### ⬜ Testar API REST
+
+```bash
+GET /api/v1/dags
+GET /api/v1/dagRuns
+```
+
+⚠️ Basic Auth pode não funcionar dependendo do backend configurado
+
+---
+
+## 9️⃣ Observabilidade e Operação
+
+### ⬜ Logs
+
+* Conferir path:
+
+```bash
+/opt/airflow/logs
+```
+
+### ⬜ Métricas (opcional)
+
+* StatsD
+* Prometheus
+
+### ⬜ Alertas
+
+* Email
+* Webhook
+* Teams / Slack
+
+---
+
+## 🔟 Testes Pós-Upgrade (obrigatório)
+
+### ⬜ Subir ambiente
+
+```bash
+docker compose up -d
+```
+
+### ⬜ Validar serviços
+
+* api-server: porta 8080
+* scheduler ativo
+* dag-processor ativo
+
+### ⬜ Testar DAGs
+
+* Trigger manual
+* DAG parametrizada
+* DAG com plugin
+* DAG com sensor
+
+---
+
+
+
+* ⬜ UI acessível
+* ⬜ DAGs carregadas sem erro
+* ⬜ Execuções com sucesso
+* ⬜ Parâmetros funcionando
+* ⬜ Logs e auditoria preservados
+* ⬜ Rollback documentado
+
+---
+
+## 1️⃣2️⃣ Estratégia de Rollback
+
+* Manter compose antigo (2.7.x)
+* Manter backup do banco
+* Downgrade = **restaurar banco + imagens antigas**
+
+---
+
+## 📌 Conclusão
+
+> O upgrade para o Apache Airflow 3.x foi avaliado considerando impactos arquiteturais, compatibilidade de DAGs e plugins, e requisitos operacionais.
+>
+> A nova versão introduz melhorias significativas de escalabilidade, separação de responsabilidades e governança, mantendo aderência às boas práticas de orquestração de dados corporativa.
