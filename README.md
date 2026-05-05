@@ -148,8 +148,5 @@ airflow dags trigger dag_verificar_multiplos_arquivos
 
 ## 📬 Suporte
 
-Para dúvidas sobre integração com SAP, consulte:  
-**Guilherme Carlesso**
-
 Para dúvidas técnicas sobre Airflow ou DAGs, fale com:  
 **Fernando Hocevar**
